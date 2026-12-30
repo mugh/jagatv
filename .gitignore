@@ -1,0 +1,17 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Build artifacts & local release staging (APK is attached to GitHub Releases)
+*.apk
+*.aab
+dist/
+*.jks
+*.keystore

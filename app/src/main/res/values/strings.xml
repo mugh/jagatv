@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">JagaTV</string>
+    <string name="accessibility_label">JagaTV Screen Guard</string>
+    <string name="accessibility_summary">Mendeteksi aplikasi yang sedang dibuka dan aktivitas remote untuk pembatasan screen time.</string>
+    <string name="accessibility_desc">JagaTV memakai layanan aksesibilitas untuk mengetahui aplikasi yang sedang tampil di layar, menampilkan pemblokir dengan cepat, dan mendeteksi apakah remote TV masih digunakan. Layanan ini tidak membaca isi layar atau mengetik atas nama Anda.</string>
+</resources>
