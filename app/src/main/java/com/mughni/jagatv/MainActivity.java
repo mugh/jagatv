@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
     private TextView sumCurrent;
     private TextView enabledToggle;
     private TextView endBypassBtn;
+    private TextView quotaHelpBtn;
     private LinearLayout summaryAppCard;
     private final Map<String, TextView> summaryAppRemainingViews = new LinkedHashMap<>();
 
@@ -436,6 +437,7 @@ public class MainActivity extends Activity {
         sumCurrent = null;
         enabledToggle = null;
         endBypassBtn = null;
+        quotaHelpBtn = null;
         summaryAppCard = null;
         summaryAppRemainingViews.clear();
         schedToggle = null;
@@ -627,12 +629,12 @@ public class MainActivity extends Activity {
         enabledToggle.setOnClickListener(v -> toggleEnabled());
         actions.addView(enabledToggle);
 
-        TextView helpBtn = Ui.button(this, "Tambah Kuota TV", false);
-        helpBtn.setOnClickListener(v -> showGrantModal(true, null));
+        quotaHelpBtn = Ui.button(this, "Tambah Kuota TV", false);
+        quotaHelpBtn.setOnClickListener(v -> showGrantModal(true, null));
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hLp.leftMargin = Ui.dp(this, 10);
-        actions.addView(helpBtn, hLp);
+        actions.addView(quotaHelpBtn, hLp);
 
         endBypassBtn = Ui.button(this, "Akhiri Tambahan TV", false);
         endBypassBtn.setOnClickListener(v -> endGlobalAddition());
@@ -838,6 +840,9 @@ public class MainActivity extends Activity {
         long used = prefs.getTotalUsage();
         long remaining = Math.max(0, budget - used);
         boolean quotaEnabled = prefs.isQuotaEnabled();
+        if (quotaHelpBtn != null) {
+            quotaHelpBtn.setVisibility(quotaEnabled ? View.VISIBLE : View.GONE);
+        }
         if (!quotaEnabled) {
             sumRemaining.setText("Tanpa batas");
             sumRemaining.setTextColor(Ui.TEXT);
