@@ -193,6 +193,33 @@ public class PolicyTest {
         assertFalse(d.blocked);
     }
 
+    @Test public void quotaDisabledSkipsTotalButKeepsSchedule() {
+        Policy.Decision d = Policy.evaluateScoped(true, true, false, false, false,
+                true, true, false, 9000, 7200, false,
+                false, 0, 0, false);
+        assertFalse(d.blocked);
+
+        d = Policy.evaluateScoped(true, true, false, false, false,
+                true, false, false, 9000, 7200, false,
+                false, 0, 0, false);
+        assertTrue(d.blocked);
+        assertEquals(Policy.REASON_SCHEDULE, d.reason);
+    }
+
+    @Test public void quotaEnabledBlocksTotalWhenBudgetExceeded() {
+        Policy.Decision d = Policy.evaluateScoped(true, true, false, false, false,
+                true, true, true, 7200, 7200, false,
+                false, 0, 0, false);
+        assertTrue(d.blocked);
+        assertEquals(Policy.REASON_TOTAL, d.reason);
+    }
+
+    @Test public void appRemainingUsesBasePlusBonusAndFreeFlag() {
+        assertEquals(1500, Policy.appRemainingSec(60, 900, 3000, false));
+        assertEquals(0, Policy.appRemainingSec(60, 0, 9999, false));
+        assertEquals(-1, Policy.appRemainingSec(60, 900, 3000, true));
+    }
+
     @Test public void nextMidnightIsWithinNextDay() {
         long now = System.currentTimeMillis();
         long midnight = Policy.nextMidnightMs(now);

@@ -358,7 +358,7 @@ public class GuardService extends Service implements BlockerOverlay.Listener {
         boolean appFreeActive = nowMs < prefs.getAppFreeUntil(pkg);
         boolean globalOverrideActive = nowMs < prefs.getGlobalOverrideUntil();
         return Policy.evaluateScoped(enabled, true, ownApp, protectedPkg, GuardRuntime.settingsSessionAllowed,
-                prefs.isScheduleEnabled(), within, total, budget, globalOverrideActive,
+                prefs.isScheduleEnabled(), within, prefs.isQuotaEnabled(), total, budget, globalOverrideActive,
                 appRuleEnabled, appLimitSec, prefs.getUsage(pkg), appFreeActive);
     }
 
@@ -487,6 +487,7 @@ public class GuardService extends Service implements BlockerOverlay.Listener {
     }
 
     private void checkWarnings(long prevTotal, long nowMs) {
+        if (!prefs.isQuotaEnabled()) return;
         if (nowMs < prefs.getGlobalOverrideUntil()) return;
         Calendar cal = Calendar.getInstance();
         boolean within = Policy.isWithinSchedule(cal, prefs.isScheduleEnabled(),

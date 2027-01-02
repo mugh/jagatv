@@ -115,9 +115,23 @@ public final class Policy {
                                          boolean globalOverrideActive,
                                          boolean appRuleEnabled, long appLimitSec, long appUsedSec,
                                          boolean appFreeActive) {
+        return evaluateScoped(enabled, interactive, ownApp, protectedSettings, settingsUnlocked,
+                scheduleEnabled, withinSchedule, true, totalUsedSec, totalBudgetSec,
+                globalOverrideActive, appRuleEnabled, appLimitSec, appUsedSec, appFreeActive);
+    }
+
+    /** Same as above, with the daily whole-TV quota rule toggleable (quotaEnabled). */
+    public static Decision evaluateScoped(boolean enabled, boolean interactive, boolean ownApp,
+                                         boolean protectedSettings, boolean settingsUnlocked,
+                                         boolean scheduleEnabled, boolean withinSchedule,
+                                         boolean quotaEnabled,
+                                         long totalUsedSec, long totalBudgetSec,
+                                         boolean globalOverrideActive,
+                                         boolean appRuleEnabled, long appLimitSec, long appUsedSec,
+                                         boolean appFreeActive) {
         long totalRemaining = Math.max(0, totalBudgetSec - totalUsedSec);
-        long appRemaining = (appRuleEnabled && !appFreeActive)
-                ? Math.max(0, appLimitSec - appUsedSec) : -1;
+        long appRemaining = appRuleEnabled
+                ? appRemainingSec(0, appLimitSec, appUsedSec, appFreeActive) : -1;
         if (!enabled || !interactive) return new Decision(false, null, totalRemaining, appRemaining);
         if (ownApp) return new Decision(false, null, totalRemaining, appRemaining);
         if (protectedSettings) {
@@ -128,7 +142,7 @@ public final class Policy {
             if (scheduleEnabled && !withinSchedule) {
                 return new Decision(true, REASON_SCHEDULE, totalRemaining, appRemaining);
             }
-            if (totalUsedSec >= totalBudgetSec) {
+            if (quotaEnabled && totalUsedSec >= totalBudgetSec) {
                 return new Decision(true, REASON_TOTAL, totalRemaining, appRemaining);
             }
         }
@@ -136,5 +150,14 @@ public final class Policy {
             return new Decision(true, REASON_APP, totalRemaining, appRemaining);
         }
         return new Decision(false, null, totalRemaining, appRemaining);
+    }
+
+    /**
+     * Remaining today's allowance for one restricted app. Returns -1 when the app is free until
+     * midnight, otherwise 0..N seconds (base limit + today's bonus - usage).
+     */
+    public static long appRemainingSec(int baseLimitMin, long extraSec, long usedSec, boolean freeActive) {
+        if (freeActive) return -1;
+        return Math.max(0, baseLimitMin * 60L + extraSec - usedSec);
     }
 }

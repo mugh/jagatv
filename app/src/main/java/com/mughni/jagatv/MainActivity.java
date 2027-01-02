@@ -23,12 +23,15 @@ import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Single-screen TV dashboard: PIN gate, summary, schedules, app rules and night mode. */
 public class MainActivity extends Activity {
-    private static final String[] TAB_NAMES = {"Ringkasan", "Jadwal", "Aplikasi", "Mode Malam"};
+    private static final String[] TAB_NAMES = {"Ringkasan", "Jadwal & Kuota", "Aplikasi", "Mode Malam"};
+    private static final int[] QUOTA_PRESETS = {60, 120, 180, 240};
 
     private GuardPrefs prefs;
     private Handler handler;
@@ -65,14 +68,22 @@ public class MainActivity extends Activity {
     private TextView sumCurrent;
     private TextView enabledToggle;
     private TextView endBypassBtn;
+    private LinearLayout summaryAppCard;
+    private final Map<String, TextView> summaryAppRemainingViews = new LinkedHashMap<>();
 
-    // Schedule tab
+    // Schedule & quota tab
     private TextView schedToggle;
     private TextView schedSummary;
     private TextView schedNow;
+    private TextView quotaToggle;
+    private LinearLayout quotaLimitBox;
+    private TextView quotaValueView;
+    private final TextView[] quotaPresetButtons = new TextView[QUOTA_PRESETS.length];
+    private int quotaCurrent = 120;
 
     // Apps tab
     private TextView appsCount;
+    private final Map<String, TextView> appRemainingViews = new LinkedHashMap<>();
 
     // Night tab
     private TextView nightToggle;
@@ -165,6 +176,7 @@ public class MainActivity extends Activity {
         refreshHeader();
         if (currentTab == 0) refreshSummary();
         else if (currentTab == 1) refreshScheduleDynamic();
+        else if (currentTab == 2) updateAppsRemainingViews();
         else if (currentTab == 3) refreshNightDynamic();
     }
 
@@ -424,10 +436,17 @@ public class MainActivity extends Activity {
         sumCurrent = null;
         enabledToggle = null;
         endBypassBtn = null;
+        summaryAppCard = null;
+        summaryAppRemainingViews.clear();
         schedToggle = null;
         schedSummary = null;
         schedNow = null;
+        quotaToggle = null;
+        quotaLimitBox = null;
+        quotaValueView = null;
+        for (int i = 0; i < quotaPresetButtons.length; i++) quotaPresetButtons[i] = null;
         appsCount = null;
+        appRemainingViews.clear();
         nightToggle = null;
         nightSummary = null;
         nightNow = null;
@@ -644,6 +663,34 @@ public class MainActivity extends Activity {
         currentCard.addView(currentRow);
         addTop(col, currentCard, 12);
 
+        // Compact list: remaining quota for every Dibatasi app (hidden when none).
+        summaryAppRemainingViews.clear();
+        summaryAppCard = Ui.card(this);
+        summaryAppCard.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
+        summaryAppCard.addView(Ui.label(this, "SISA KUOTA APLIKASI", 12f, Ui.MUTED, true));
+        if (apps != null) {
+            for (AppCatalog.AppInfo info : apps) {
+                if (AppCatalog.isProtectedPackage(info.pkg)) continue;
+                if (!prefs.isLimited(info.pkg) || prefs.getAppLimitMin(info.pkg) <= 0) continue;
+                LinearLayout appRow = new LinearLayout(this);
+                appRow.setOrientation(LinearLayout.HORIZONTAL);
+                appRow.setGravity(Gravity.CENTER_VERTICAL);
+                appRow.addView(Ui.label(this, info.label, 14f, Ui.TEXT, true),
+                        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView remView = Ui.label(this, "", 14f, Ui.ACCENT_BRIGHT, true);
+                appRow.addView(remView);
+                LinearLayout.LayoutParams appRowLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                appRowLp.topMargin = Ui.dp(this, 8);
+                summaryAppCard.addView(appRow, appRowLp);
+                summaryAppRemainingViews.put(info.pkg, remView);
+            }
+        }
+        if (summaryAppRemainingViews.isEmpty()) {
+            summaryAppCard.setVisibility(View.GONE);
+        }
+        addTop(col, summaryAppCard, 12);
+
         LinearLayout perm = Ui.card(this);
         perm.addView(Ui.label(this, "Izin & layanan", 17f, Ui.TEXT, true));
         TextView permDesc = paragraph("Diperlukan agar pembatasan berjalan andal. Pengaturan TV selalu dikunci dan meminta PIN setiap kali masuk; tombol Atur di sini membuka Pengaturan untuk kunjungan ini saja (tanpa jatah waktu). Jika TV tidak punya layar izin tersebut, aplikasi membuka Pengaturan utama + petunjuk.", 13f, Ui.MUTED);
@@ -702,6 +749,81 @@ public class MainActivity extends Activity {
         return row;
     }
 
+    private boolean appFreeToday(String pkg) {
+        return System.currentTimeMillis() < prefs.getAppFreeUntil(pkg);
+    }
+
+    private long appRemainingSec(String pkg) {
+        return Policy.appRemainingSec(prefs.getAppLimitMin(pkg), prefs.getAppExtraTodaySec(pkg),
+                prefs.getUsage(pkg), appFreeToday(pkg));
+    }
+
+    private int appRemainingColor(String pkg) {
+        if (appFreeToday(pkg)) return Ui.ACCENT_BRIGHT;
+        long rem = appRemainingSec(pkg);
+        if (rem <= 0) return Ui.DANGER;
+        if (rem <= 15 * 60L) return Ui.WARN;
+        return Ui.ACCENT_BRIGHT;
+    }
+
+    private String appRemainingShort(String pkg) {
+        if (appFreeToday(pkg)) return "Bebas s.d. 24:00";
+        long rem = appRemainingSec(pkg);
+        return rem <= 0 ? "Habis" : "Sisa " + Fmt.duration(rem);
+    }
+
+    private String appRemainingLong(String pkg) {
+        if (!prefs.isLimited(pkg) || prefs.getAppLimitMin(pkg) <= 0) {
+            return "Ikut aturan TV · tanpa batas khusus";
+        }
+        if (appFreeToday(pkg)) return "Sisa hari ini: Bebas sampai 24:00";
+        long rem = appRemainingSec(pkg);
+        if (rem <= 0) return "Sisa hari ini: Habis";
+        long bonusMin = prefs.getAppExtraTodaySec(pkg) / 60L;
+        String text = "Sisa hari ini: " + Fmt.duration(rem);
+        if (bonusMin > 0) text += " · batas " + prefs.getAppLimitMin(pkg) + "+" + bonusMin + " mnt";
+        return text;
+    }
+
+    private void updateSummaryAppRemainingViews() {
+        for (Map.Entry<String, TextView> e : summaryAppRemainingViews.entrySet()) {
+            e.getValue().setText(appRemainingShort(e.getKey()));
+            e.getValue().setTextColor(appRemainingColor(e.getKey()));
+        }
+    }
+
+    private void updateAppsRemainingViews() {
+        for (Map.Entry<String, TextView> e : appRemainingViews.entrySet()) {
+            String pkg = e.getKey();
+            TextView tv = e.getValue();
+            tv.setText(appRemainingLong(pkg));
+            tv.setTextColor((prefs.isLimited(pkg) && prefs.getAppLimitMin(pkg) > 0)
+                    ? appRemainingColor(pkg) : Ui.MUTED);
+        }
+    }
+
+    private void setQuotaValue(int minutes) {
+        int v = Math.max(15, Math.min(720, minutes));
+        quotaCurrent = v;
+        prefs.setDailyBudgetMin(v);
+        if (quotaValueView != null) quotaValueView.setText(v + " mnt");
+        for (int i = 0; i < QUOTA_PRESETS.length; i++) {
+            if (quotaPresetButtons[i] == null) continue;
+            String label = QUOTA_PRESETS[i] + " mnt";
+            Ui.applyToggle(quotaPresetButtons[i], QUOTA_PRESETS[i] == v, label, label);
+        }
+        GuardRuntime.updateInteraction();
+        GuardRuntime.requestEvaluate();
+    }
+
+    private void refreshQuotaControls() {
+        boolean on = prefs.isQuotaEnabled();
+        if (quotaLimitBox != null) quotaLimitBox.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (quotaToggle != null) {
+            Ui.applyToggle(quotaToggle, on, "Kuota harian: AKTIF", "Kuota harian: MATI");
+        }
+    }
+
     private void refreshSummary() {
         if (sumRemaining == null) return;
         prefs.ensureDay();
@@ -715,16 +837,24 @@ public class MainActivity extends Activity {
         long budget = prefs.getDailyBudgetMin() * 60L + prefs.getExtraTodaySec();
         long used = prefs.getTotalUsage();
         long remaining = Math.max(0, budget - used);
-        sumRemaining.setText(Fmt.duration(remaining));
-        if (remaining <= 300) sumRemaining.setTextColor(Ui.DANGER);
-        else if (remaining <= 900) sumRemaining.setTextColor(Ui.WARN);
-        else sumRemaining.setTextColor(Ui.TEXT);
-
-        sumProgress.setProgress((int) Math.min(1000, budget <= 0 ? 1000 : (used * 1000L / budget)));
-        sumUsed.setText("Terpakai " + Fmt.duration(used) + " dari " + Fmt.duration(budget)
-                + " · kuota dasar " + prefs.getDailyBudgetMin() + " mnt");
+        boolean quotaEnabled = prefs.isQuotaEnabled();
+        if (!quotaEnabled) {
+            sumRemaining.setText("Tanpa batas");
+            sumRemaining.setTextColor(Ui.TEXT);
+            sumProgress.setVisibility(View.GONE);
+            sumUsed.setText("Terpakai " + Fmt.duration(used) + " hari ini · kuota harian nonaktif");
+        } else {
+            sumRemaining.setText(Fmt.duration(remaining));
+            if (remaining <= 300) sumRemaining.setTextColor(Ui.DANGER);
+            else if (remaining <= 900) sumRemaining.setTextColor(Ui.WARN);
+            else sumRemaining.setTextColor(Ui.TEXT);
+            sumProgress.setVisibility(View.VISIBLE);
+            sumProgress.setProgress((int) Math.min(1000, budget <= 0 ? 1000 : (used * 1000L / budget)));
+            sumUsed.setText("Terpakai " + Fmt.duration(used) + " dari " + Fmt.duration(budget)
+                    + " · kuota dasar " + prefs.getDailyBudgetMin() + " mnt");
+        }
         long extra = prefs.getExtraTodaySec();
-        if (extra > 0) {
+        if (quotaEnabled && extra > 0) {
             sumBonus.setVisibility(View.VISIBLE);
             sumBonus.setText("+" + Fmt.duration(extra) + " bonus hari ini");
         } else {
@@ -735,7 +865,7 @@ public class MainActivity extends Activity {
             long left = (prefs.getGlobalOverrideUntil() - now + 999L) / 1000L;
             sumSchedule.setText("Tambahan TV aktif · sisa " + Fmt.duration(left) + " (limit aplikasi terpisah)");
             sumSchedule.setTextColor(Ui.ACCENT);
-        } else if (remaining <= 0 && prefs.isEnabled()) {
+        } else if (quotaEnabled && remaining <= 0 && prefs.isEnabled()) {
             sumSchedule.setText("Kuota TV habis · seluruh TV dikunci sampai tengah malam");
             sumSchedule.setTextColor(Ui.DANGER);
         } else if (!prefs.isScheduleEnabled()) {
@@ -805,6 +935,7 @@ public class MainActivity extends Activity {
             sumCurrent.setText("Menunggu aplikasi aktif…");
             sumCurrent.setTextColor(Ui.MUTED);
         }
+        updateSummaryAppRemainingViews();
     }
 
     private void setCurrentAppText(String pkg, boolean blocked, String reason) {
@@ -1064,6 +1195,82 @@ public class MainActivity extends Activity {
         we.addView(weEnd, r4);
         addTop(col, we, 12);
 
+        // ---- Kuota Harian TV (whole-TV, bisa diubah & dimatikan) ----
+        quotaCurrent = prefs.getDailyBudgetMin();
+        LinearLayout quotaCard = Ui.card(this);
+        quotaCard.addView(Ui.label(this, "Kuota Harian TV", 17f, Ui.TEXT, true));
+        addTop(quotaCard, paragraph("Batas total waktu layar seluruh TV per hari. Jika dimatikan, TV hanya dibatasi jam menonton dan batas aplikasi.", 13f, Ui.MUTED), 4);
+        quotaToggle = Ui.toggle(this, prefs.isQuotaEnabled(), "Kuota harian: AKTIF", "Kuota harian: MATI");
+        quotaToggle.setOnClickListener(v -> {
+            prefs.setQuotaEnabled(!prefs.isQuotaEnabled());
+            GuardRuntime.updateInteraction();
+            GuardRuntime.requestEvaluate();
+            refreshQuotaControls();
+        });
+        LinearLayout.LayoutParams qtLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qtLp.topMargin = Ui.dp(this, 10);
+        quotaCard.addView(quotaToggle, qtLp);
+
+        quotaLimitBox = new LinearLayout(this);
+        quotaLimitBox.setOrientation(LinearLayout.VERTICAL);
+        quotaLimitBox.setFocusable(false);
+
+        LinearLayout quotaRow = new LinearLayout(this);
+        quotaRow.setOrientation(LinearLayout.HORIZONTAL);
+        quotaRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView quotaLabel = Ui.label(this, "Kuota per hari", 16f, Ui.TEXT, false);
+        quotaRow.addView(quotaLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView qMinus = Ui.button(this, "−", false);
+        qMinus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
+        qMinus.setPadding(0, 0, 0, 0);
+        qMinus.setMinHeight(0);
+        qMinus.setOnClickListener(v -> setQuotaValue(quotaCurrent - 15));
+        quotaRow.addView(qMinus, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 44)));
+
+        quotaValueView = Ui.label(this, quotaCurrent + " mnt", 16f, Ui.ACCENT, true);
+        quotaValueView.setGravity(Gravity.CENTER);
+        quotaRow.addView(quotaValueView, new LinearLayout.LayoutParams(Ui.dp(this, 124), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView qPlus = Ui.button(this, "+", false);
+        qPlus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
+        qPlus.setPadding(0, 0, 0, 0);
+        qPlus.setMinHeight(0);
+        qPlus.setOnClickListener(v -> setQuotaValue(quotaCurrent + 15));
+        quotaRow.addView(qPlus, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 44)));
+        quotaLimitBox.addView(quotaRow);
+
+        LinearLayout quotaPresetsRow = new LinearLayout(this);
+        quotaPresetsRow.setOrientation(LinearLayout.HORIZONTAL);
+        quotaPresetsRow.setGravity(Gravity.CENTER);
+        for (int i = 0; i < QUOTA_PRESETS.length; i++) {
+            final int value = QUOTA_PRESETS[i];
+            String label = value + " mnt";
+            TextView chip = Ui.toggle(this, quotaCurrent == value, label, label);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
+            chip.setMinHeight(Ui.dp(this, 38));
+            chip.setOnClickListener(v -> setQuotaValue(value));
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            chipLp.leftMargin = Ui.dp(this, 4);
+            chipLp.rightMargin = Ui.dp(this, 4);
+            quotaPresetsRow.addView(chip, chipLp);
+            quotaPresetButtons[i] = chip;
+        }
+        LinearLayout.LayoutParams qprLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qprLp.topMargin = Ui.dp(this, 8);
+        quotaLimitBox.addView(quotaPresetsRow, qprLp);
+
+        LinearLayout.LayoutParams qlbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qlbLp.topMargin = Ui.dp(this, 10);
+        quotaCard.addView(quotaLimitBox, qlbLp);
+        refreshQuotaControls();
+        addTop(col, quotaCard, 12);
+
         LinearLayout summaryCard = Ui.card(this);
         summaryCard.addView(Ui.label(this, "RINGKASAN JADWAL", 12f, Ui.MUTED, true));
         schedSummary = Ui.label(this, "", 15f, Ui.TEXT, false);
@@ -1073,7 +1280,7 @@ public class MainActivity extends Activity {
         addTop(summaryCard, schedNow, 7);
         addTop(col, summaryCard, 12);
 
-        addTop(col, paragraph("Aturan jam ini berlaku untuk seluruh TV. Jika jam mulai sama dengan jam selesai, TV dianggap bebas 24 jam. Di luar jam menonton, TV hanya bisa dibuka dengan PIN lewat Tambah Kuota TV. Pengaturan TV tetap terkunci dan meminta PIN setiap kali masuk. Semua perubahan tersimpan otomatis.", 13f, Ui.MUTED), 12);
+        addTop(col, paragraph("Aturan jam dan kuota harian berlaku untuk seluruh TV. Jika jam mulai sama dengan jam selesai, TV dianggap bebas 24 jam untuk jadwal. Kuota harian bisa diubah (15–720 menit) atau dimatikan; saat nonaktif, TV hanya dibatasi jadwal dan batas aplikasi. Di luar jam menonton, TV hanya bisa dibuka dengan PIN lewat Tambah Kuota TV. Semua perubahan tersimpan otomatis.", 13f, Ui.MUTED), 12);
         return t.scroll;
     }
 
@@ -1105,6 +1312,7 @@ public class MainActivity extends Activity {
     // --------------------------------------------------------------- apps tab
 
     private View buildAppsTab() {
+        appRemainingViews.clear();
         Tab t = newTab();
         LinearLayout col = t.col;
         col.addView(headerTitle("Aplikasi Dibatasi"));
@@ -1134,6 +1342,17 @@ public class MainActivity extends Activity {
             names.setOrientation(LinearLayout.VERTICAL);
             names.addView(Ui.label(this, info.label, 16f, Ui.TEXT, true));
             names.addView(Ui.label(this, pkg, 11f, Ui.MUTED, false));
+            TextView remainingView = Ui.label(this, "", 12f, Ui.MUTED, false);
+            LinearLayout.LayoutParams remLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            remLp.topMargin = Ui.dp(this, 3);
+            names.addView(remainingView, remLp);
+            if (protectedPkg) {
+                remainingView.setText("Dikunci dengan PIN · wajib");
+                remainingView.setTextColor(Ui.WARN);
+            } else {
+                appRemainingViews.put(pkg, remainingView);
+            }
             row.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             final LinearLayout limitBox = new LinearLayout(this);
@@ -1176,6 +1395,7 @@ public class MainActivity extends Activity {
                 limit[0] = Math.max(0, limit[0] - 15);
                 prefs.setAppLimitMin(pkg, limit[0]);
                 updateLimitText.run();
+                updateAppsRemainingViews();
                 GuardRuntime.updateInteraction();
                 GuardRuntime.requestEvaluate();
             });
@@ -1184,6 +1404,7 @@ public class MainActivity extends Activity {
                 if (limit[0] > 240) limit[0] = 0;
                 prefs.setAppLimitMin(pkg, limit[0]);
                 updateLimitText.run();
+                updateAppsRemainingViews();
                 GuardRuntime.updateInteraction();
                 GuardRuntime.requestEvaluate();
             });
@@ -1217,6 +1438,7 @@ public class MainActivity extends Activity {
                     prefs.setLimited(pkg, next);
                     Ui.applyToggle(toggle, next, "Dibatasi", "Umum");
                     limitBox.setVisibility(next ? View.VISIBLE : View.GONE);
+                    updateAppsRemainingViews();
                     refreshAppsCount();
                     GuardRuntime.updateInteraction();
                     GuardRuntime.requestEvaluate();
@@ -1238,6 +1460,7 @@ public class MainActivity extends Activity {
 
         addTop(col, paragraph("Tab ini hanya mengatur batas harian tetap per aplikasi: Dibatasi (awal 60 menit, bisa diubah 15–240 menit) atau Umum (tanpa batas khusus, mengikuti aturan global TV). Tambahan kuota aplikasi sementara hanya diberikan dari overlay saat aplikasi terkena blokir; jika hari ini ada bonus, tampil sebagai '60+15 mnt' atau 'Bebas' dan besok kembali ke batas dasar. Pengaturan Android TV berstatus Wajib: selalu dikunci dan meminta PIN setiap kali masuk.", 13f, Ui.MUTED), 12);
         refreshAppsCount();
+        updateAppsRemainingViews();
         return t.scroll;
     }
 

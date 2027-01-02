@@ -51,8 +51,10 @@ Dibuat dan diuji pada **Xiaomi MiTV-MOOQ1 (Android 10 / API 29, 1920×1080, arme
 
 ### Screen time
 - **Kuota total harian** (default 120 menit) menghitung seluruh waktu layar TV: launcher, TV, Netflix, Vision+, YouTube, browser, dll. Waktu di JagaTV (UI orang tua), Pengaturan saat sesi orang tua, dan screensaver tidak dihitung. Saat habis → seluruh TV dikunci sampai tengah malam atau sampai diberi tambahan global.
+- **Kuota harian TV bisa diubah & dimatikan** di tab **Jadwal & Kuota**: toggle *Kuota harian: AKTIF/MATI*, stepper 15–720 menit, dan preset 60/120/180/240 menit. Saat nonaktif, aturan kuota total dilewati; jadwal, batas aplikasi, dan kunci Pengaturan tetap berlaku; Ringkasan menampilkan *Tanpa batas*.
 - **Jam menonton** terpisah untuk **Senin–Jumat** dan **Sabtu–Minggu**; mendukung jadwal lewat tengah malam. Jika mulai = selesai, TV bebas 24 jam.
 - **Batas aplikasi opsional** (15–240 menit, kelipatan 15). Toggle *Dibatasi* mengaktifkan batas khusus (default awal 60 menit); *Umum* berarti tanpa batas khusus. Batas direset tengah malam.
+- **Sisa waktu aplikasi Dibatasi** tampil di baris tab **Aplikasi** (contoh: *Sisa hari ini: 45 mnt*, *Sisa hari ini: Bebas sampai 24:00*, *Sisa hari ini: Habis*, atau *60+15 mnt* saat ada bonus) dan di daftar ringkas **Sisa kuota aplikasi** pada Ringkasan. Diperbarui tiap detik; aplikasi *Umum* menampilkan *Ikut aturan TV*.
 - **Tambahan kuota**:
   - Dari layar blokir: PIN → **Tambah Kuota TV** atau **Tambah Kuota [Aplikasi]** sesuai overlay, dengan durasi bebas atau **Sampai 24:00**.
   - Dari dashboard: tombol **Tambah Kuota TV** di Ringkasan (plus **Akhiri Tambahan TV** untuk mencabut override global lebih cepat). Tambahan kuota aplikasi hanya diberikan dari overlay saat aplikasi terkena blokir (tidak ada tombol tambah kuota di tab Aplikasi).
@@ -98,11 +100,11 @@ Logika utama memakai API standar Android untuk **API 26+**. Namun **Android/Goog
 
 ## Instalasi cepat
 
-APK rilis ada di halaman **GitHub Releases**: [github.com/mugh/jagatv/releases/latest](https://github.com/mugh/jagatv/releases/latest) — unduh `JagaTV-0.4.4.apk`.
+APK rilis ada di halaman **GitHub Releases**: [github.com/mugh/jagatv/releases/latest](https://github.com/mugh/jagatv/releases/latest) — unduh `JagaTV-0.5.0.apk`.
 
 ```bash
 adb connect 192.168.0.179:5555
-adb install -r JagaTV-0.4.4.apk
+adb install -r JagaTV-0.5.0.apk
 ```
 
 ### Memberi izin lewat ADB (opsional, mempercepat setup)
@@ -171,6 +173,7 @@ export ANDROID_HOME=/path/ke/android-sdk
 - [x] **Tombol angka langsung di remote (0.4.1):** di gate maupun overlay PIN, menekan angka langsung (termasuk `0`) memasukkan digit; `DEL` menghapus digit terakhir. Sudah diuji dengan PIN uji `1024` di gate dan overlay.
 - [x] **Panel PIN seragam (0.4.2):** tombol Batal di layar pada overlay dihapus; panel PIN overlay hanya `RandomPinView` seperti gate. Diuji: Back dengan digit menghapus digit dan tetap di panel PIN; Back saat kosong kembali ke panel utama overlay.
 - [x] **Warna tombol seragam (0.4.3):** di overlay Pengaturan, tombol fokus hijau solid dan tombol lain biru gelap; saat fokus pindah ke *Ke Beranda*, tombol pertama kembali biru dan hanya *Ke Beranda* yang hijau. Panel Tambah Kuota TV: tombol fokus hijau solid, tombol lain biru, chip preset terpilih memakai border/teks hijau; keypad PIN semua biru.
+- [x] **Kuota TV fleksibel + sisa waktu aplikasi (0.5.0):** toggle kuota harian AKTIF/MATI, stepper 15–720 + preset 60/120/180/240, Ringkasan menampilkan *Tanpa batas* saat nonaktif; sisa waktu tiap aplikasi Dibatasi tampil di tab Aplikasi dan Ringkasan (termasuk bonus dan status Bebas/Habis). Unit test: kuota nonaktif tidak memblokir TOTAL tetapi jadwal tetap memblokir; perhitungan sisa aplikasi (dasar+bonus, bebas, habis).
 - [x] **Tab Aplikasi disederhanakan (0.4.4):** tombol `+ Kuota` di baris aplikasi dihapus; tab hanya untuk batas harian tetap (stepper + Dibatasi/Umum). Bonus aplikasi hari ini dari overlay ditampilkan sebagai `60+15 mnt`/`Bebas`. Diuji di tab Aplikasi: baris hanya berisi toggle, tidak ada tombol kuota.
 - [x] Whole-TV lock: di luar jadwal, launcher, Netflix, TV (`com.mediatek.wwtv.tvcenter`), Vision+ diblokir; overlay tetap di depan setelah Home; tanpa tombol *Ke Beranda*; volume 0.
 - [x] **Tambah Kuota TV** hanya membuka blokir global. Diuji: global terkunci + limit YouTube habis → tambah kuota TV → launcher terbuka, tetapi YouTube tetap memunculkan overlay **Batas aplikasi** (terpisah).
@@ -179,16 +182,15 @@ export ANDROID_HOME=/path/ke/android-sdk
 - [x] Tombol **Atur** di dashboard (sesi orang tua) membuka layar izin tanpa PIN dua kali; sesi berakhir saat Settings ditinggalkan.
 - [x] Audio/video di belakang overlay: pause + volume 0 selama overlay; volume kembali saat overlay ditutup.
 - [x] Mode malam: volume 80% → 30%, overlay redup 35%; idle sleep (uji dipercepat 1 menit).
-- [x] Unit test: 19 test lulus (termasuk override global vs limit aplikasi, kuota aplikasi vs global, Pengaturan per kunjungan, next midnight).
+- [x] Unit test: 22 test lulus (termasuk override global vs limit aplikasi, kuota aplikasi vs global, Pengaturan per kunjungan, next midnight).
 - [x] Keypad durasi kuota: tombol angka 0 berfungsi (berbeda dari bug keypad PIN lama yang sudah dihapus).
 - [ ] Uji reboot fisik TV & auto-start.
 - [ ] Uji pada merek/versi TV lain.
 
-### Catatan rilis 0.4.4 & status TV pengujian
+### Catatan rilis 0.5.0 & status TV pengujian
 
-- **Baru di 0.4.4:** tombol `+ Kuota` dihapus dari tab Aplikasi; tab Aplikasi hanya untuk mengatur limit harian tetap (Dibatasi/Umum, 15–240 menit), sedangkan bonus aplikasi sementara hanya dari overlay dan ditampilkan sebagai `60+15 mnt`/`Bebas` di baris aplikasi. Fitur 0.4.3 (warna tombol biru default, hijau hanya fokus), 0.4.2, 0.4.1, 0.4.0, dan 0.3.x tetap.
-- APK release **0.4.4** (versionCode 10) terpasang (`com.mughni.jagatv`), build non-debuggable.
-- Sebelumnya JagaTV sudah di-uninstall dari TV; versi 0.4.4 dipasang fresh sehingga data lama tidak ada. Izin Usage Access, Overlay, Aksesibilitas, dan Admin Perangkat sudah diberikan lewat ADB; perlindungan **DIJEDA** sampai pengguna membuat PIN baru dan menekan **Aktifkan Perlindungan**.
+- **Baru di 0.5.0:** kuota harian TV tidak lagi tetap 120 menit — bisa diubah 15–720 menit (stepper/preset) dan dimatikan lewat toggle di tab **Jadwal & Kuota**; Ringkasan menampilkan *Tanpa batas* saat kuota nonaktif. Sisa waktu setiap aplikasi *Dibatasi* ditampilkan di baris tab **Aplikasi** dan daftar **Sisa kuota aplikasi** di Ringkasan, termasuk bonus hari ini, status *Bebas sampai 24:00*, dan *Habis*. Fitur 0.4.4 (tab Aplikasi tanpa tombol +Kuota), 0.4.3, dan sebelumnya tetap.
+- APK release **0.5.0** (versionCode 11) terpasang (`com.mughni.jagatv`), build non-debuggable. Data pengguna dipertahankan saat update dari 0.4.4.
 - **Catatan Live TV:** isu Live TV cold-start ke HDMI 1 dan tombol D-pad yang tercatat `Unhandled key` juga terjadi saat JagaTV tidak terpasang, jadi bukan disebabkan JagaTV. Meluncurkan intent tuner `TunerInputService/HW0` berhasil mengaktifkan tuner, tetapi penanganan tombol tetap di aplikasi Live TV/firmware.
 
 ## Screenshot

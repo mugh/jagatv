@@ -28,6 +28,7 @@ public final class GuardPrefs {
     private static final String K_PIN_SALT = "pin_salt";
     private static final String K_ENABLED = "enabled";
     private static final String K_BUDGET = "daily_budget_min";
+    private static final String K_QUOTA_ENABLED = "quota_enabled";
     private static final String K_SCHED_ENABLED = "schedule_enabled";
     private static final String K_WD_START = "weekday_start";
     private static final String K_WD_END = "weekday_end";
@@ -138,6 +139,9 @@ public final class GuardPrefs {
 
     public boolean isEnabled() { return sp.getBoolean(K_ENABLED, false); }
     public void setEnabled(boolean value) { sp.edit().putBoolean(K_ENABLED, value).apply(); }
+
+    public boolean isQuotaEnabled() { return sp.getBoolean(K_QUOTA_ENABLED, true); }
+    public void setQuotaEnabled(boolean value) { sp.edit().putBoolean(K_QUOTA_ENABLED, value).apply(); }
 
     public int getDailyBudgetMin() { return sp.getInt(K_BUDGET, 120); }
     public void setDailyBudgetMin(int minutes) { sp.edit().putInt(K_BUDGET, Math.max(15, Math.min(720, minutes))).apply(); }
